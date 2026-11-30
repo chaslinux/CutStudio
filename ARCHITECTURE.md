@@ -1,1071 +1,1010 @@
+
 # CutStudio Software Architecture
 
 ## 1. Project Overview
 
-CutStudio is a Python-based desktop vector design application built
-using PySide6 and Qt 6.
+CutStudio is a cross-platform desktop vector design application
+built using Python, PySide6, and Qt 6.
 
-The application is intended to support:
+The application is intended for:
+- Vector design and editing.
+- Vinyl cutting and plotter workflows.
+- Accurate physical measurements.
+- Multiple vector file formats.
+- Future cutting machine integration.
 
-- Vector design.
-- Vinyl cutting.
-- Electronic cutting machines.
-- Plotter workflows.
-- Physical measurement and layout.
-- Multiple document formats.
-- Future machine integration.
+The application uses a modular architecture separating:
+- Core document and data management.
+- User interface and application coordination.
+- Canvas rendering and interaction.
 
-The project is being developed on Linux Mint using Python 3.12.
+The document model is authoritative. Graphics items provide
+the visual representation of document objects.
 
-The architecture is designed to support cross-platform development.
-
-This document describes the actual architecture and distinguishes
-implemented functionality from planned functionality.
-
----
-
-## 2. Current Architecture
-
-CutStudio currently uses three primary architectural areas:
-
-1. Core document and data management.
-2. Canvas rendering and interaction.
-3. Main application interface.
+## 2. Application Architecture
 
 ### 2.1 Core
 
 Location:
 
-cutstudio/core/
+    cutstudio/core/
 
-The core package contains the document model and supporting
+The core package contains document models and supporting
 functionality.
 
-Current modules:
+Principal modules:
 
-- constants.py
-- document.py
-- history.py
-- layer.py
-- mat.py
-- objects.py
-- project_file.py
-- units.py
+| Module | Responsibility |
+|---|---|
+| constants.py | Shared application constants |
+| document.py | Document model and dimensions |
+| history.py | Document Undo and Redo |
+| layer.py | Layer model and object collections |
+| mat.py | Physical cutting mat configuration |
+| objects.py | Vector document objects |
+| project_file.py | Project serialization and validation |
+| units.py | Physical measurement conversions |
 
-Responsibilities:
+#### Document Management
 
-Document management:
-- Create documents.
-- Maintain document dimensions.
-- Manage document layers.
+`document.py` maintains the document model.
 
-Layer management:
-- Maintain collections of objects.
-- Support layer visibility.
-- Support layer locking.
-- Locate objects within layers.
+Responsibilities include:
+- Document identification.
+- Document dimensions.
+- Layer collections.
+- Active layer management.
+- Document state.
 
-Object management:
-- Represent rectangles.
-- Represent ellipses.
-- Represent text.
-- Maintain object dimensions.
-- Maintain object positions.
-- Maintain object rotation.
-- Validate object properties.
-- Generate unique object identifiers.
-- Duplicate vector objects.
+#### Layers
 
-Project file management:
-- Save projects.
-- Load projects.
-- Validate project file formats.
-- Handle project version information.
-- Preserve document dimensions.
-- Preserve layer and object information.
-- Store physical cutting mat configuration separately
-  from document dimensions.
-- Support projects without an explicitly stored mat configuration
-  using default mat dimensions.
+`layer.py` manages document layers.
 
-Unit management:
-- Convert millimetres to scene units.
-- Convert scene units to millimetres.
-- Convert inches to millimetres.
+Responsibilities include:
+- Layer identification.
+- Layer names.
+- Object collections.
+- Layer visibility.
+- Layer locking.
 
-Cutting mat configuration:
+#### Vector Objects
 
-The `mat.py` module defines the `CuttingMatConfig` dataclass.
+`objects.py` defines document objects.
 
-Responsibilities:
-- Maintain physical cutting mat dimensions in millimetres.
-- Validate cutting mat dimensions.
-- Reject non-finite dimension values.
-- Reject zero and negative dimensions.
-- Provide default 12 x 12 inch mat dimensions.
+Current object types include:
+- Rectangles.
+- Ellipses.
+- Text.
 
-Cutting mat configuration is independent of document dimensions
-and document history.
+Objects maintain their properties, including:
+- Unique identifiers.
+- Position.
+- Dimensions.
+- Rotation.
+- Fill and stroke properties.
+- Text and font properties where applicable.
 
-The physical cutting mat configuration determines the graphics
-scene dimensions.
+Object validation belongs in the core model rather than
+the graphical interface.
 
-History management:
+#### Project Persistence
 
-The `history.py` module provides document-level Undo and Redo
-functionality through the `UndoHistory` class.
+`project_file.py` handles native CutStudio project files.
 
-Responsibilities:
-- Maintain document history using independent snapshots.
-- Create snapshots using Python's `deepcopy`.
-- Restore previous document states through Undo.
-- Restore subsequent document states through Redo.
-- Discard redo history when a new edit follows an Undo.
-- Avoid recording identical document states.
-- Limit the number of stored operations.
-- Reset history when a document is replaced.
+Responsibilities include:
+- Project serialization.
+- Project loading.
+- Project structure validation.
+- Project version checking.
+- Document reconstruction.
+- Backward compatibility.
+
+The project format preserves document information,
+layers, vector objects, and physical cutting mat configuration.
+
+Invalid project data should be rejected with appropriate
+project errors.
+
+#### Physical Cutting Mat Configuration
+
+`mat.py` defines the `CuttingMatConfig` dataclass.
+
+Responsibilities include:
+- Maintaining physical mat dimensions in millimetres.
+- Validating dimensions.
+- Rejecting non-finite values.
+- Rejecting zero and negative dimensions.
+- Providing default 12 x 12 inch dimensions.
+
+Cutting mat configuration is independent of document
+dimensions and document history.
+
+#### Measurement Units
+
+`units.py` provides centralized physical measurement
+conversions.
+
+The application uses millimetres as its primary document
+measurement unit.
+
+Qt graphics scene coordinates use 96 units per inch.
+
+Conversions must remain centralized to avoid inconsistent
+measurement calculations.
+
+#### Document History
+
+`history.py` provides the `UndoHistory` class.
+
+History uses independent document snapshots created with
+Python's `deepcopy`.
+
+Responsibilities include:
+- Recording document states.
+- Restoring previous states through Undo.
+- Restoring subsequent states through Redo.
+- Discarding redo history following new edits.
+- Avoiding identical snapshots.
+- Limiting stored operations.
+- Resetting history when replacing a document.
 
 The default history limit is 100 operations.
 
-The history module is independent of PySide6 and Qt graphics
-components. The main window coordinates history operations
-with the graphical interface.
+The history module is independent of PySide6 and Qt graphics.
 
 ### 2.2 User Interface
 
 Location:
 
-cutstudio/ui/
+    cutstudio/ui/
 
-The UI package contains the graphical application.
+The UI package contains the graphical application and
+coordinates interaction between the document model
+and canvas.
 
-Current modules:
+Principal modules:
 
-- grid_settings_dialog.py
-- main_window.py
-- mat_settings_dialog.py
+- `main_window.py`
+- `grid_settings_dialog.py`
+- `mat_settings_dialog.py`
 
-Responsibilities:
+#### Main Window
 
+`main_window.py` coordinates the application.
+
+Responsibilities include:
 - Main application window.
-- Menus.
-- Toolbars.
+- Menus and toolbars.
 - Drawing tool activation.
-- Zoom to Fit toolbar action and keyboard shortcut (Ctrl+0).
-- Object creation (25.0 × 25.0 mm default rectangle and ellipse dimensions).
-- Object selection.
-- Object duplication.
-- Object deletion.
-- Property editing.
+- Document creation and management.
+- Object creation and editing.
+- Object selection and manipulation commands.
+- Properties panel.
 - Layer management.
-- Project operations.
-- Save and load interaction.
-- Unsaved-change handling.
+- Clipboard operations.
+- Undo and Redo integration.
+- Project saving and loading.
+- Unsaved-change protection.
+- Cutting mat configuration.
+- Grid configuration.
+- Canvas navigation controls.
+- Status bar updates.
 
-The main window coordinates the document model and canvas renderer.
+The main window coordinates document operations with
+the canvas renderer.
 
-Additional responsibilities:
+It should not become the location for core document
+validation or unrelated geometry algorithms.
 
-- Copy selected objects.
-- Cut selected objects.
-- Paste objects into the active layer.
-- Keyboard shortcuts for Copy, Cut, Paste, Undo, Redo, and Duplicate.
-- Coordinate object editing operations with document history.
-- Maintain physical cutting mat configuration.
-- Update graphics scene dimensions when mat configuration changes.
-- Update the cutting mat dimensions displayed in the status bar.
-- Coordinate grid visibility, spacing, major intervals, and snapping settings.
-- Coordinate canvas zoom and navigation.
-- Display the current canvas zoom percentage.
-- Preserve selected objects when restoring document history.
+#### Grid Settings Dialog
 
-Cutting mat settings:
+`grid_settings_dialog.py` provides grid configuration.
 
-The `mat_settings_dialog.py` module provides the cutting mat
-configuration interface.
+Responsibilities include:
+- Grid spacing configuration.
+- Inches and millimetres.
+- Built-in spacing presets.
+- Custom spacing.
+- Major grid interval selection.
+- Input validation.
 
-Current functionality:
+#### Mat Settings Dialog
 
-- Provide predefined cutting mat dimensions.
-- Support custom cutting mat dimensions.
-- Display dimensions in inches.
-- Display corresponding dimensions in millimetres.
-- Return validated cutting mat configuration.
+`mat_settings_dialog.py` provides cutting mat configuration.
 
-Available predefined mat sizes:
-
+Available presets include:
 - 12 x 12 inches.
 - 12 x 24 inches.
 - 12 x 36 inches.
 - 12 x 48 inches.
 
-Custom dimensions are entered in inches and converted to
-millimetres.
-
-The main window applies accepted mat configuration changes
-independently of document dimensions and document history.
-
-Grid settings:
-
-The `grid_settings_dialog.py` module provides the configurable
-grid settings interface.
-
-Current functionality:
-
-- Configure grid spacing in inches or millimetres.
-- Select from built-in spacing presets or enter custom values.
-- Configure major grid line intervals (2, 4, 5, or 10 minor divisions).
-- Validate positive finite spacing and supported major intervals.
+Custom dimensions are entered in inches and converted
+to millimetres.
 
 ### 2.3 Canvas
 
 Location:
 
-cutstudio/ui/canvas/
+    cutstudio/ui/canvas/
 
-Current modules:
+The canvas uses Qt's `QGraphicsView` and graphics scene
+framework.
 
-- cutting_mat.py
-- renderer.py
-- rulers.py
+Principal modules:
+
+- `cutting_mat.py`
+- `renderer.py`
+- `rulers.py`
 
 #### cutting_mat.py
 
-Responsible for canvas interaction.
+The `CuttingMat` class manages canvas display and interaction.
 
-Current functionality:
-
-- Display the cutting mat.
-- Display the canvas grid with configurable spacing and major intervals.
-- Zoom using Ctrl + mouse wheel.
-- Dedicated Zoom In and Zoom Out controls.
-- Zoom In and Zoom Out keyboard shortcuts.
-- Zoom to Fit with a 3% margin around the cutting mat.
-- Maintain zoom limits of 10% minimum and 500% maximum.
-- Display current zoom percentage through a signal.
-- Anchor interactive zoom to the mouse position.
-- Anchor toolbar zoom operations to the viewport centre.
-- Middle-mouse-button canvas panning.
+Responsibilities include:
+- Physical cutting mat display.
+- Grid rendering.
+- Grid snapping.
 - Object selection.
 - Rubber-band selection.
 - Object movement.
-- Grid snapping and multi-object group snapping using stroke-independent geometric scene bounds (`_item_geometric_scene_bounds()`).
-- Object resizing (including grid-aligned resizing).
-- Shift-based aspect-ratio constrained resizing.
+- Object resizing.
 - Object rotation.
 - Resize handle interaction.
 - Rotation handle interaction.
-- Shift-based rotation snapping.
+- Canvas zoom.
+- Canvas panning.
 - Geometry change notifications.
 
-The canvas uses Qt's QGraphicsView framework.
+Canvas navigation uses the Qt view transformation matrix
+and scrollbars.
 
-Canvas navigation uses the view transformation matrix and
-scrollbars.
-
-The physical cutting mat dimensions determine the scene rectangle.
-
-Document dimensions remain independent of the physical mat.
+The physical cutting mat dimensions determine the graphics
+scene dimensions.
 
 #### renderer.py
 
-Responsible for translating document objects into Qt graphics items.
+The canvas renderer translates document objects into
+Qt graphics items.
 
-Current functionality:
+Responsibilities include:
+- Creating graphics items.
+- Adding objects to the graphics scene.
+- Maintaining graphics item references.
+- Synchronizing graphics items with document objects.
+- Rebuilding the scene.
+- Updating object geometry.
+- Managing resize handles.
+- Managing rotation handles and connectors.
+- Managing layer visibility and locking.
+- Supporting object duplication and deletion.
 
-- Create graphics items.
-- Add objects to the scene.
-- Maintain graphics item references.
-- Synchronize graphics items with document objects.
-- Rebuild the scene.
-- Update object geometry.
-- Manage resize handles.
-- Manage rotation handles.
-- Manage rotation connectors.
-- Manage layer visibility.
-- Manage layer locking.
-- Duplicate objects.
-- Delete objects.
+The renderer maintains the relationship between the
+document model and its graphical representation.
 
-The renderer maintains the relationship between the document model
-and the Qt graphics scene.
-
-Selection manipulation handles are managed separately from
+Selection manipulation handles are separate from
 the underlying document objects.
 
 #### rulers.py
 
-Responsible for displaying measurement rulers around the canvas.
+The ruler widgets display physical measurements around
+the canvas.
 
-Current functionality:
+Responsibilities include:
+- Horizontal measurement ruler.
+- Vertical measurement ruler.
+- Measurement markings in inches.
+- Minor and major ruler divisions.
+- Synchronization with canvas coordinates.
+- Updates following zoom and scrolling.
 
-- Display a horizontal measurement ruler.
-- Display a vertical measurement ruler.
-- Display measurements in inches.
-- Use four minor divisions per inch.
-- Display major measurement markings at whole-inch intervals.
-- Synchronize ruler markings with canvas scene coordinates.
-- Update ruler markings when canvas scrollbars move.
-- Maintain alignment with the visible graphics viewport.
+Ruler positioning must remain synchronized with the
+visible graphics viewport.
 
-The rulers use the canvas transformation to determine visible
-measurement positions.
+Ruler measurements must represent physical scene
+coordinates rather than screen pixel dimensions.
 
-Ruler markings update when the canvas is zoomed or panned.
 
-The ruler implementation follows the physical cutting mat
-coordinate system.
----
+## 3. Document and Canvas Workflow
 
-## 4. Current Application Workflow
+### 3.1 Document Ownership
 
-The current application follows this general workflow:
+The document model is the authoritative representation
+of the design.
 
-1. The user interacts with the main window.
-2. The main window modifies the document model or requests
-   canvas operations.
-3. The renderer creates or updates Qt graphics items.
-4. The cutting mat handles mouse and keyboard interaction.
-5. Changes are synchronized back into the document model.
-6. The project file module handles saving and loading.
-7. The cutting mat configuration determines the physical
-   graphics scene dimensions.
-8. The ruler widgets display measurements corresponding
-   to the visible canvas coordinates.
+The Qt graphics scene is a visual representation of
+the document model.
 
-The document model is the authoritative representation of the design.
+The main window coordinates operations between the
+document and canvas.
 
-The graphics scene is its visual representation.
+The renderer maintains synchronization between document
+objects and their graphical representations.
 
-The physical cutting mat configuration is maintained separately
-from the document model.
+Responsibilities are separated as follows:
 
-Changing the physical cutting mat dimensions does not change
-the document dimensions or object geometry.
+| Component | Responsibility |
+|---|---|
+| Core document | Authoritative design data |
+| Core objects | Vector object properties |
+| Core layers | Object collections and layer state |
+| Main window | Application coordination |
+| Canvas | User interaction and navigation |
+| Renderer | Graphics item synchronization |
+| Project file | Document persistence |
+| History | Document state restoration |
 
-Project files preserve both document information and physical
-cutting mat configuration.
+Graphics items must not become the authoritative source
+of document information.
 
-### 4.1 Document and Cutting Mat Independence
+Changes made through canvas interaction must be synchronized
+back into the document model.
+
+### 3.2 Document and Cutting Mat Independence
 
 CutStudio maintains two separate dimensional concepts.
 
 Document dimensions:
-- Define the dimensions of the design document.
 - Belong to the document model.
+- Describe the design document.
 - Are preserved through document history.
-- Are stored in the project file.
+- Are stored in native project files.
 
 Physical cutting mat dimensions:
-- Define the physical cutting area displayed by the canvas.
 - Are maintained through `CuttingMatConfig`.
+- Describe the physical mat displayed by the canvas.
+- Determine the graphics scene dimensions.
 - Are independent of document history.
-- Are stored separately in the project file.
-- Determine the graphics scene rectangle.
+- Are persisted separately in project files.
 
-The canvas displays the physical mat independently of the
-document dimensions.
+Changing the cutting mat must not modify document dimensions
+or object geometry.
 
-Future machine profiles will need to distinguish physical
-mat dimensions from the usable cutting area.
+Future machine profiles must distinguish physical mat
+dimensions from machine-specific usable cutting areas.
 
----
+### 3.3 Application Workflow
 
-## 5. Measurement System
+The general application workflow is:
 
-CutStudio uses millimetres as its primary document measurement unit.
+1. The user interacts with the main window or canvas.
+2. The main window coordinates document operations.
+3. The document model maintains authoritative object data.
+4. The renderer creates or updates graphics items.
+5. Canvas interactions modify object geometry.
+6. Changes are synchronized with the document model.
+7. History records document state changes.
+8. The project file module handles persistence.
 
-Qt graphics items operate using scene coordinates (96 units per inch).
+The document model, renderer, and history system must
+remain consistent following editing operations.
 
-The units module provides conversions between these systems.
+## 4. Coordinate System and Physical Measurements
 
-The application must preserve physical dimensions accurately.
+### 4.1 Measurement Units
 
-Future cutting and export operations must use the document's physical
-measurements rather than relying on screen pixel dimensions.
+CutStudio uses millimetres as its primary document
+measurement unit.
 
-### 5.1 Unit Conversion
+Qt graphics scene coordinates use 96 units per inch.
 
-The core units module provides centralized measurement conversions.
+The core units module provides centralized conversions
+between millimetres, inches, and scene units.
 
-Responsibilities:
+All physical measurements must remain independent
+of display resolution and canvas zoom.
 
-- Convert millimetres to scene units.
-- Convert scene units to millimetres.
-- Convert inches to millimetres.
+### 4.2 Physical Measurement Accuracy
 
-The application uses a consistent scene coordinate system
-for document objects and physical mat positioning.
+Object dimensions and positions must preserve their
+intended physical measurements.
 
-### 5.2 Cutting Mat Measurements
+Canvas zoom changes only the visual representation.
+
+Zooming must not modify:
+- Document dimensions.
+- Object dimensions.
+- Object positions.
+- Object rotations.
+- Cutting mat dimensions.
+
+Future import, export, and cutting operations must use
+physical document measurements rather than screen pixels.
+
+### 4.3 Cutting Mat Measurements
 
 Physical cutting mat dimensions are stored in millimetres.
-
-The `CuttingMatConfig` dataclass maintains:
-
-- Width in millimetres.
-- Height in millimetres.
 
 The default configuration is:
 
 - Width: 304.8 mm.
 - Height: 304.8 mm.
-- Equivalent dimensions: 12 x 12 inches.
+- Equivalent size: 12 x 12 inches.
 
-Predefined mat configurations are provided through the
-mat settings dialog.
+Predefined configurations are provided through
+the mat settings dialog.
 
 Custom dimensions are entered in inches and converted
 to millimetres.
 
 Mat dimensions must be finite and greater than zero.
 
-### 5.3 Measurement Rulers
+### 4.4 Measurement Rulers
 
-The canvas includes horizontal and vertical measurement rulers.
+The canvas includes horizontal and vertical rulers.
 
-Rulers display measurements in inches.
-
-The current ruler configuration uses:
-
+Current configuration:
+- Measurements displayed in inches.
 - Four minor divisions per inch.
 - Major markings at whole-inch intervals.
 - Scene-coordinate positioning.
-- Automatic updates following canvas scrolling.
-- Automatic updates following canvas zooming.
+- Updates following canvas zoom.
+- Updates following horizontal and vertical scrolling.
 
-The ruler widgets use the canvas viewport transformation
-to calculate visible measurement positions.
+Rulers use the canvas transformation to calculate
+visible measurement positions.
 
-Ruler measurements are independent of screen pixel dimensions.
+Ruler measurements must remain aligned with the
+physical cutting mat coordinate system.
 
-### 5.4 Zoom and Physical Measurements
+### 4.5 Canvas Zoom and Navigation
 
-Canvas zoom changes the visual scale of the graphics scene.
+Canvas zoom is controlled through the Qt view
+transformation matrix.
 
-Zoom does not change:
+Current functionality includes:
+- Ctrl + mouse wheel zoom.
+- Dedicated Zoom In and Zoom Out controls.
+- Zoom In and Zoom Out keyboard shortcuts.
+- Zoom to Fit.
+- Mouse-position-anchored interactive zoom.
+- Viewport-centre-anchored toolbar zoom.
+- Middle-mouse-button panning.
+- Zoom percentage reporting.
 
-- Document dimensions.
-- Object dimensions.
-- Cutting mat dimensions.
-- Physical measurement values.
+Interactive zoom limits:
 
-The zoom percentage represents the current graphics view
-transformation rather than a change in physical object size.
+- Minimum: 10%.
+- Maximum: 500%.
 
-The application currently limits interactive zoom to
-10% minimum and 500% maximum.
+The zoom percentage represents the current view
+transformation, not a change in physical object size.
 
----
+Panning uses Qt scrollbars.
 
-## 6. Current Testing Architecture
+Rulers must update when the canvas is zoomed or panned.
 
-Location:
+## 5. Object Editing and Geometry
 
-tests/
+### 5.1 Object Manipulation
 
-The project currently uses pytest (155 passing tests as of November 25, 2026).
-
-Existing test modules:
-
-- test_cutting_mat.py
-- test_document.py
-- test_duplication.py
-- test_grid_settings_dialog.py
-- test_history.py
-- test_layers.py
-- test_main_window.py
-- test_mat.py
-- test_objects.py
-- test_project_file.py
-- test_renderer.py
-- test_units.py
-
-The tests currently cover:
-
-- Document creation.
-- Document dimensions.
-- Layer creation and removal.
-- Layer locking.
-- Object creation (including exact 25.0 × 25.0 mm default rectangle and ellipse dimensions).
-- Object validation.
-- Object identifiers.
+The canvas currently supports:
+- Individual object selection.
+- Multi-object selection.
+- Rubber-band selection.
+- Object movement.
+- Object resizing.
+- Aspect-ratio-constrained resizing.
+- Object rotation.
+- Rotation snapping.
 - Object duplication.
-- Undo and Redo history.
-- Project saving and loading.
-- Project validation (duplicate layer/object ID rejection, strict boolean checks).
-- Renderer operations.
-- Position synchronization.
-- Unit conversions.
-- Cutting mat configuration.
-- Cutting mat dimension validation.
-- Project persistence of cutting mat dimensions.
-- Grid settings configuration, conversions, and validation.
-- Stroke-independent geometric snapping (including rotated objects).
-- Canvas zoom and navigation behavior.
-- Main window functionality.
+- Object deletion.
+- Select All.
 
-GUI interaction testing remains an area for future expansion.
+The main window coordinates editing commands with
+the document model and history system.
 
-Mouse-driven operations, keyboard shortcuts, ruler appearance,
-and visual behavior should continue to receive GUI-level
-verification where practical.
+### 5.2 Resizing
 
-### 6.1 Testing Principles
+The canvas provides eight resize handles.
 
-New functionality should include appropriate automated tests.
+Resizing must preserve predictable geometric behaviour,
+including when objects have been rotated.
 
-Core functionality should be tested independently of the GUI.
+Shift-based resizing constrains the aspect ratio.
 
-GUI functionality should be tested using PySide6 test facilities
-where practical.
+Resize operations must maintain the intended opposite-edge
+or opposite-corner anchoring behaviour.
 
-The complete test suite should be executed before significant
-changes are committed.
+Grid-aligned resizing must use consistent geometric
+measurements.
 
-Documentation should only describe functionality that has
-been implemented and verified.
+### 5.3 Rotation
 
----
+Objects support rotation through the canvas rotation handle.
 
-## 7. Architectural Development Principles
+Shift-based rotation snapping uses 15-degree increments.
 
-### Separation of Responsibilities
+The rotation handle and connector follow the object's
+local orientation.
 
-Keep document logic separate from graphical interface logic.
+Handle positioning uses viewport transformation
+coordinates to avoid unnecessary floating-point
+rounding and visual jitter.
 
-Avoid placing document validation and file-format handling inside
-the main window.
+Selection handles must remain separate from the
+underlying document geometry.
 
-Core modules should remain independent of PySide6 wherever practical.
+### 5.4 Geometric Bounds and Grid Snapping
 
-### Document Independence
+Grid snapping uses geometric bounds rather than
+Qt's stroke-expanded `sceneBoundingRect()`.
 
-The document model should not depend on Qt graphics items.
+The canvas implements:
 
-A document should remain usable by future importers, exporters,
-cutting services, and other application components.
+    _item_geometric_scene_bounds(item)
 
-Document dimensions and physical cutting mat dimensions must
-remain separate concepts.
+The helper calculates geometric scene bounds using
+the item's unstroked local geometry and scene transform.
 
-Changing the cutting mat configuration must not modify
-document geometry or document history.
+Current supported graphics item geometry includes:
 
-### Accurate Measurements
+- `QGraphicsRectItem`
+- `QGraphicsEllipseItem`
+- `QGraphicsTextItem`
 
-All physical object dimensions must remain accurate.
+This ensures snapping is not affected by pen stroke
+expansion.
 
-Unit conversions must be centralized rather than duplicated
-throughout the application.
+The same geometric approach supports rotated objects
+and multi-object group snapping.
 
-Physical cutting mat dimensions are stored in millimetres.
+Future geometry operations should distinguish between:
 
-Canvas rulers must display measurements corresponding to
-scene coordinates rather than screen pixel dimensions.
+- Actual object geometry.
+- Stroke-expanded visual bounds.
+- Selection and interaction bounds.
 
-Zooming and panning must not alter physical measurements.
+These concepts must not be treated as interchangeable.
 
-### Testability
+### 5.5 Alignment and Distribution
 
-New functionality should include appropriate automated tests.
+Object alignment and distribution operations are
+coordinated through the canvas editing functionality.
 
-Core functionality should be testable without requiring the
-complete graphical application.
+Current functionality includes:
 
-GUI functionality should receive automated testing where practical.
+- Object alignment.
+- Object distribution.
+- Rotation-aware equal-gap distribution.
 
-Mouse-driven operations and visual behavior should also be
-verified through application testing.
+Equal-gap distribution must account for the geometric
+extents of rotated objects.
 
-### Cross-Platform Compatibility
+Spacing calculations must use consistent geometric
+bounds rather than assuming all objects are axis-aligned.
 
-Use PySide6 and Qt abstractions wherever possible.
+### 5.6 Selection and Editing Terminology
 
-Maintain compatibility with both X11 and Wayland environments.
+Canvas editing terminology should remain consistent
+across menus, toolbars, keyboard shortcuts, and
+application documentation.
 
-Avoid display-server-specific canvas implementations.
+The interface should use terminology that accurately
+describes the corresponding canvas operations.
 
-Avoid hardcoded operating-system-specific paths.
+Select All selects canvas objects rather than
+unrelated interface elements.
 
-Use Qt-provided platform integration and bundled dependencies
-where appropriate.
+## 6. Clipboard and Document History
 
-### Maintainability
+### 6.1 Clipboard Operations
 
-Extend the existing architecture before introducing unnecessary
-new packages or directory structures.
+The main window coordinates clipboard operations.
 
-New modules should have clearly defined responsibilities.
+Current functionality includes:
 
-Keep the document model authoritative.
+- Copy selected objects.
+- Cut selected objects.
+- Paste copied objects.
+- Support multiple selected objects.
+- Generate unique identifiers for pasted objects.
+- Insert pasted objects into the active layer.
+- Offset pasted objects by 5 mm in X and Y.
+- Respect active-layer locking.
+- Support Undo and Redo.
 
-Avoid duplicating document state between the model and renderer.
+Clipboard contents are maintained independently
+of document history.
 
-Preserve existing functionality when introducing new features.
----
+The current clipboard exists in application memory.
 
-## 8. Planned Architectural Expansion
+Operating system clipboard integration remains
+a possible future improvement.
 
-The following areas are planned but are not yet implemented.
+### 6.2 Undo and Redo
 
-### Drawing Tools
-
-Potential future modules:
-
-- Selection tools.
-- Freehand drawing.
-- Path drawing.
-- Polygon drawing.
-- Bézier curves.
-- Advanced shape tools.
-
-### Import and Export
-
-Planned functionality:
-
-- SVG import.
-- SVG export.
-- PDF export.
-- PNG export.
-- Additional vector formats as required.
-
-Import and export functionality should operate on the core
-document model rather than depending directly on graphics
-scene objects.
-
-Physical measurements must be preserved during file conversion.
-
-### Text Editing
-
-Planned functionality:
-
-- Font selection.
-- Font size editing.
-- Text alignment.
-- Text manipulation.
-- Text-to-path conversion.
-
-### Machine Integration
-
-Planned functionality:
-
-- Machine profiles.
-- Machine configuration.
-- Cutting job preparation.
-- Cutting job previews.
-- Machine communication.
-- Support for compatible cutting machines.
-
-Machine configuration should distinguish between:
-
-- Physical cutting mat dimensions.
-- Usable cutting area.
-- Machine-specific operating restrictions.
-
-Machine-specific limitations should not be assumed to be
-identical to physical mat dimensions.
-
-### Document Services
-
-Potential future responsibilities:
-
-- Document operations.
-- Application settings.
-- Autosave.
-- Document recovery.
-- Recent project management.
-
-### User Interface Expansion
-
-Potential future modules:
-
-- Dedicated properties panel.
-- Dedicated layer panel.
-- Additional drawing tool panels.
-- Machine configuration interface.
-- Configurable ruler units.
-
-These modules should only be introduced when their responsibilities
-justify separation from the existing main window.
-
-### Canvas Expansion
-
-Planned functionality:
-
-- Object-to-object snapping.
-- Alignment guides.
-- Improved canvas rendering performance.
-- Additional measurement units.
-- Improved ruler presentation.
-- More advanced navigation controls.
-
-Canvas enhancements should preserve accurate physical
-measurement behavior.
-
----
-
-## 9. Development Priorities
-
-Development should proceed incrementally.
-
-Priority should be given to:
-
-1. Reliable document operations.
-2. Object manipulation.
-3. Accurate physical dimensions.
-4. Reliable project saving and loading.
-5. Improved drawing and editing tools.
-6. Vector import and export.
-7. Cutting job preparation.
-8. Machine integration.
-
-Existing functionality must not regress when new features
-are introduced.
-
-New functionality should be accompanied by appropriate
-automated tests.
-
-Documentation must accurately distinguish implemented
-functionality from planned functionality.
-
-The application should remain modular and maintainable
-as additional capabilities are introduced.
-
----
-
-## 10. Architecture Maintenance
-
-This document must be updated whenever significant architectural
-changes are made.
-
-Documentation must reflect the actual implementation.
-
-Do not describe planned functionality as implemented functionality.
-
-Do not introduce imaginary directory structures into the
-description of the current application.
-
-Maintain consistency between:
-
-- ARCHITECTURE.md
-- HANDOFF.md
-- ROADMAP.md
-
-New modules should be documented with their actual responsibilities.
-
-Changes to document persistence, measurement handling, canvas
-interaction, or application workflow should be reflected in
-this document.
-
----
-
-## 11. Document History
-
-### 11.1 Core History Module
-
-Location:
-
-`cutstudio/core/history.py`
-
-The `UndoHistory` class manages document history independently
-of the graphical user interface.
-
-History uses independent document snapshots created with deepcopy.
-
-Responsibilities:
-
-- Record document states.
-- Restore previous document states through Undo.
-- Restore subsequent document states through Redo.
-- Discard redo history when a new edit follows an Undo.
-- Avoid recording identical document states.
-- Limit the number of stored operations.
-- Reset history when a document is replaced.
+The `UndoHistory` class manages document snapshots.
 
 The default history limit is 100 operations.
 
-### 11.2 Clipboard and Editing Integration
+Available operations include:
 
-The main window coordinates clipboard operations with document
-history.
+- `record(document)`
+- `undo()`
+- `redo()`
+- `clear(document)`
 
-- Copy operations maintain independent clipboard snapshots.
-- Cut operations copy selected objects before deletion.
-- Paste operations create new objects with unique identifiers.
-- Paste operations respect active-layer locking.
-- Paste operations place duplicated objects with a 5 mm offset.
-- Cut, Paste, and Duplicate operations integrate with Undo and Redo.
-
-Clipboard contents are maintained independently of document
-history.
-
-### 11.3 History Operations
-
-The `UndoHistory` class provides the following operations:
-
-- `record(document)` - Record a document state.
-- `undo()` - Return the previous document state.
-- `redo()` - Return the next document state.
-- `clear(document)` - Reset history.
-
-Available properties:
+Available state properties include:
 
 - `can_undo`
 - `can_redo`
 - `undo_count`
 - `redo_count`
 
-The default history limit is 100 operations.
+Recording a new state after Undo discards the
+previous redo branch.
 
-Recording a new state after Undo discards unreachable redo states.
+Identical document states are not recorded.
 
-Identical document states are ignored.
+### 6.3 History Integration
 
-### 11.4 Main Window Integration
+The main window coordinates history operations.
 
-`cutstudio/ui/main_window.py` integrates history with the Edit menu.
+Following Undo or Redo, the application must:
 
-The main window handles:
+- Restore the document model.
+- Synchronize the renderer.
+- Rebuild or update graphics items.
+- Refresh properties.
+- Refresh layer information.
+- Restore selection where possible.
+- Preserve object identifiers.
+
+Replacing a project must reset the appropriate
+document history.
+
+Clipboard contents must remain independent
+of document history.
+
+### 6.4 History Testing
+
+History functionality must be tested independently
+of the graphical interface wherever practical.
+
+Regression tests should cover:
 
 - Recording document changes.
-- Undo and Redo actions.
-- Restoring document snapshots.
-- Updating the renderer.
-- Rebuilding the graphics scene.
-- Refreshing layer and property panels.
-- Resetting history when replacing a project.
-- Preserving selected objects where possible during restoration.
+- Undo.
+- Redo.
+- Redo-branch invalidation.
+- Duplicate snapshot rejection.
+- History limits.
+- Document replacement.
+- Object creation and deletion.
+- Clipboard operations.
+- Canvas editing operations.
+- Selection restoration.
 
-The history module has no PySide6 or Qt graphics dependency.
+New editing operations must integrate correctly
+with Undo and Redo.
 
-### 11.5 Testing
 
-Location:
+## 7. Testing Architecture
 
-`tests/test_history.py`
+### 7.1 Test Framework
 
-History functionality is tested independently of the GUI.
+The project uses pytest.
 
-Six dedicated Undo and Redo tests were established in the
-initial history implementation.
+Tests are maintained in:
 
-Command-based history may be considered in the future if
-snapshot memory consumption becomes significant.
----
+    tests/
 
-## 12. Canvas Zoom, Grid, and Manipulation Improvements
+Run the complete test suite using:
 
-### 12.1 Zoom Reporting
+    python -m pytest -q
 
-The canvas is implemented using `QGraphicsView`.
+The test suite should cover core document functionality,
+GUI integration, geometry, persistence, and editing operations.
 
-Zoom is controlled through the view transformation matrix.
+### 7.2 Testing Principles
 
-The `CuttingMat` class provides a `zoom_changed` signal that
-reports the current zoom percentage.
+New functionality must include appropriate automated tests.
 
-The zoom percentage is calculated from the horizontal
-transformation scale:
+Testing should prioritize:
 
-    self.transform().m11() * 100
+- Core functionality independent of the GUI.
+- Document integrity.
+- Object geometry.
+- Physical measurement accuracy.
+- Undo and Redo behaviour.
+- Project persistence.
+- Canvas interaction.
+- Layer visibility and locking.
+- Clipboard operations.
+- Regression prevention.
 
-Zoom changes are reported when:
+GUI functionality should use PySide6 testing facilities
+where practical.
 
-- Ctrl + mouse wheel changes the zoom.
-- Zoom In is activated.
-- Zoom Out is activated.
-- Zoom to Fit is activated.
+Mouse-driven operations, keyboard shortcuts, and visual
+behaviour should receive manual verification where
+automated testing is insufficient.
 
-The main window connects this signal to its status bar,
-where a permanent label displays the current percentage.
+### 7.3 Regression Testing
 
-The zoom percentage is based on the view transformation,
-not on the physical dimensions of the cutting mat.
+Changes to existing functionality must not introduce
+regressions.
 
-### 12.2 Zoom Controls
+Particular attention should be given to:
 
-The canvas provides:
+- Object movement and positioning.
+- Rotated object geometry.
+- Resizing and rotation.
+- Grid snapping.
+- Multi-object operations.
+- Alignment and distribution.
+- Document history.
+- Clipboard operations.
+- Project loading and saving.
+- Physical measurement accuracy.
 
-- Ctrl + mouse wheel zoom.
-- Dedicated Zoom In and Zoom Out toolbar controls.
-- Standard Qt Zoom In and Zoom Out keyboard shortcuts.
-- Zoom to Fit.
-- Interactive zoom limits of 10% minimum and 500% maximum.
+Run the complete test suite before committing
+significant changes.
 
-Toolbar zoom operations use the viewport centre as their anchor.
+Documentation must not claim functionality is verified
+solely because related tests pass.
 
-Ctrl + mouse wheel zoom uses the mouse position as its anchor.
+## 8. Architectural Development Principles
 
-All zoom operations use the same internal zoom handling.
+### 8.1 Separation of Responsibilities
 
-### 12.3 Measurement Rulers
+Keep document logic separate from graphical interface logic.
 
-The canvas includes horizontal and vertical measurement rulers.
+Core modules should remain independent of PySide6
+wherever practical.
 
-Implementation:
+Avoid placing document validation, file-format handling,
+or general geometry algorithms inside the main window.
 
-`cutstudio/ui/canvas/rulers.py`
+Introduce additional modules when their responsibilities
+justify separation.
 
-The ruler widgets:
+### 8.2 Document Independence
 
-- Display measurements in inches.
-- Use four minor divisions per inch.
-- Display major markings at whole-inch intervals.
-- Calculate visible measurement positions using canvas coordinates.
-- Update when horizontal or vertical scrollbars move.
-- Update when the canvas is zoomed.
-- Remain aligned with the graphics viewport.
+The document model must remain the authoritative
+representation of the design.
 
-The rulers are positioned around the graphics viewport
-using viewport margins.
+Graphics items must not become the primary storage
+location for document information.
 
-The horizontal and vertical rulers are independent widgets.
+Documents should remain usable by future importers,
+exporters, cutting services, and other application
+components without requiring a running GUI.
 
-A corner widget fills the space where the two rulers meet.
+### 8.3 Geometry Integrity
 
-Ruler measurements follow the physical cutting mat coordinate
-system and do not depend on screen pixel dimensions.
+All physical dimensions must remain accurate.
 
-### 12.4 Cutting Mat Configuration
+Geometry calculations must account for object rotation
+where appropriate.
 
-Physical cutting mat configuration is maintained by:
+Distinguish between:
 
-`cutstudio/core/mat.py`
+- Object geometry.
+- Visual bounds.
+- Stroke-expanded bounds.
+- Selection interaction bounds.
 
-The `CuttingMatConfig` dataclass stores:
+Avoid relying on Qt graphics bounding rectangles
+when their stroke expansion would produce inaccurate
+physical geometry.
 
-- Width in millimetres.
-- Height in millimetres.
+New geometry operations must include tests for
+rotated objects and relevant boundary conditions.
 
-The default configuration is 12 x 12 inches.
+### 8.4 Measurement Integrity
 
-The configuration validates that dimensions are finite
-and greater than zero.
+Use centralized unit conversion functions.
 
-The user interface for mat configuration is implemented in:
+Physical dimensions must be stored and maintained
+independently of display resolution.
 
-`cutstudio/ui/mat_settings_dialog.py`
+Zooming, panning, and display scaling must never
+modify physical document measurements.
 
-Available presets:
+### 8.5 Undo and Redo Integrity
 
-- 12 x 12 inches.
-- 12 x 24 inches.
-- 12 x 36 inches.
-- 12 x 48 inches.
+Document modifications must integrate with the
+existing history architecture.
 
-Custom dimensions can also be entered.
+Operations affecting multiple objects should be
+recorded as coherent editing operations.
 
-The main window:
+Undo and Redo must restore consistent document,
+renderer, and selection state.
 
-- Maintains the current mat configuration.
-- Updates the graphics scene rectangle.
-- Updates the canvas view.
-- Updates the cutting mat dimensions displayed in the status bar.
+### 8.6 Cross-Platform Compatibility
 
-Mat configuration is independent of document dimensions
-and document history.
+Use PySide6 and Qt abstractions wherever possible.
 
-### 12.5 Canvas Panning
+Maintain compatibility with:
+- Linux.
+- Windows.
+- macOS.
+- X11.
+- Wayland.
 
-The canvas supports middle-mouse-button dragging.
+Avoid hardcoded operating-system-specific paths.
 
-Panning uses Qt scrollbars.
+Verify platform-specific behaviour before introducing
+dependencies on display-server functionality.
 
-The cutting mat must extend beyond the viewport for scrollbar
-movement to be possible.
+### 8.7 Maintainability
 
-Canvas rulers update as the scrollbars move.
+Extend the existing architecture before introducing
+unnecessary packages or directory structures.
 
-### 12.6 Resize and Rotation Handles
+New modules should have clearly defined responsibilities.
 
-`CanvasRenderer` manages the selection manipulation handles.
+Avoid duplicating document state between the model
+and renderer.
 
-Resize handles are separate graphics items rather than
-children of the document objects.
+Prefer small, independently testable changes.
 
-The renderer maintains the handles and rotation connector
-during updates rather than unnecessarily recreating them.
+Preserve existing functionality when introducing
+new features.
 
-The rotation control consists of:
+## 9. Planned Architectural Expansion
 
-- A circular rotation handle.
-- A connecting line.
-- A position calculated relative to the object's local
-  upward direction.
+The following areas describe future architectural
+directions. They are not statements of implemented
+functionality.
 
-The rotation handle maintains a 30-screen-pixel offset
-from the top-middle resize handle.
+### 9.1 Advanced Vector Geometry
 
-The handle and connector follow the object's rotation.
+Potential future capabilities:
 
-### 12.7 Rotation Handle Positioning
+- Path objects.
+- Bézier curves.
+- Node editing.
+- Freehand drawing.
+- Path joining and splitting.
+- Path closure.
+- Boolean geometry operations.
+- Compound paths.
+- Path simplification.
 
-Rotation handle positioning uses the view's viewport
-transformation matrix.
+Geometry algorithms should remain independent
+of Qt graphics wherever practical.
 
-Floating-point coordinates are retained when converting
-between scene and viewport coordinates.
+### 9.2 File Import and Export
 
-This avoids the integer rounding introduced by
-`mapFromScene()` and prevents visible positional jitter
-during slow rotation.
+Planned formats:
 
-The rotation handle also receives priority during mouse
-hit detection, with a larger interaction area than the
-resize handles.
+- SVG.
+- PDF.
+- PNG.
 
-### 12.8 Configurable Grid and Stroke-Independent Geometric Snapping
+SVG should be the primary vector interoperability
+format.
 
-`CuttingMat` renders a configurable physical grid and performs
-grid snapping using geometric bounds rather than Qt's stroke-expanded
-`sceneBoundingRect()`.
+Import and export should operate on the core
+document model rather than relying directly
+on graphics scene objects.
 
-- Default grid spacing is 6.35 mm (1/4 inch) with major lines every
-  4 minor divisions (25.4 mm / 1 inch).
-- `GridSettingsDialog` (`cutstudio/ui/grid_settings_dialog.py`) allows
-  configuring spacing in inches or millimetres, selecting presets, and
-  choosing major line intervals (2, 4, 5, or 10).
-- `_item_geometric_scene_bounds(item)` maps the unstroked local
-  geometry (`item.rect()` for `QGraphicsRectItem` and `QGraphicsEllipseItem`,
-  and `item.boundingRect()` for `QGraphicsTextItem`) through
-  `item.sceneTransform().mapRect(...)`, ensuring grid snapping and
-  multi-object group snapping remain accurate for both unrotated and
-  rotated objects regardless of `QPen` stroke width.
-- Default rectangle and ellipse creation (`MainWindow.add_rectangle()` and
-  `MainWindow.add_ellipse()`) uses exact `25.0 × 25.0 mm` dimensions.
+Physical dimensions and supported vector properties
+must be preserved.
 
-### 12.9 Canvas Interaction
+### 9.3 Text Editing
 
-Current canvas interaction includes:
+Potential future functionality:
 
-- Ctrl + mouse wheel zoom.
-- Dedicated Zoom In and Zoom Out toolbar controls.
-- Zoom In and Zoom Out keyboard shortcuts.
-- Zoom to Fit.
-- Interactive zoom limits.
-- Mouse-position-anchored zoom.
-- Viewport-centre-anchored toolbar zoom.
-- Zoom percentage notifications.
-- Middle-mouse-button panning.
-- Horizontal and vertical measurement rulers.
-- Configurable grid display and stroke-independent grid snapping.
-- Object selection and multi-selection.
-- Object movement.
-- Object resizing.
-- Aspect-ratio constrained resizing.
-- Object rotation.
-- Shift-based rotation snapping.
-- Rotation handle and connector positioning.
+- Font selection.
+- Font size editing.
+- Text alignment.
+- Advanced text manipulation.
+- Text-to-path conversion.
 
-These features are implemented in:
+Text functionality should integrate with the
+existing document and object models.
 
-- `cutstudio/ui/canvas/cutting_mat.py`
-- `cutstudio/ui/canvas/renderer.py`
-- `cutstudio/ui/canvas/rulers.py`
-- `cutstudio/ui/grid_settings_dialog.py`
+### 9.4 Cutting Machine Integration
 
-The main window coordinates canvas controls and status
-information through:
+Future machine functionality may include:
 
-`cutstudio/ui/main_window.py`
+- Machine profiles.
+- Machine configuration.
+- Cutting job preparation.
+- Cutting previews.
+- Machine communication.
+- Job status reporting.
+- Machine-specific operating restrictions.
+
+Machine-specific functionality should remain
+separate from general document editing.
+
+Physical mat dimensions must remain distinct from
+machine-specific usable cutting areas.
+
+### 9.5 Document Services
+
+Potential future services include:
+
+- Autosave.
+- Crash recovery.
+- Recent project management.
+- Document recovery.
+- Project migration.
+
+These services should be introduced when their
+responsibilities justify dedicated modules.
+
+### 9.6 Canvas Expansion
+
+Potential future canvas capabilities include:
+
+- Object-to-object snapping.
+- Alignment guides.
+- Improved rendering performance.
+- Additional measurement units.
+- Improved ruler presentation.
+- Advanced navigation controls.
+
+New canvas functionality must preserve accurate
+physical geometry.
+
+## 10. Architecture Maintenance
+
+This document describes the actual application
+architecture and its current responsibilities.
+
+Update it when significant architectural changes
+are implemented.
+
+Documentation must distinguish between:
+
+- Implemented functionality.
+- Tested functionality.
+- Manually verified functionality.
+- Planned functionality.
+
+Do not document proposed modules as existing modules.
+
+Do not describe planned functionality as implemented.
+
+When architectural responsibilities change, update
+the corresponding module descriptions.
+
+Maintain consistency between:
+
+- `ARCHITECTURE.md`
+- `HANDOFF.md`
+- `ROADMAP.md`
+
+The documents have different purposes:
+
+| Document | Purpose |
+|---|---|
+| ARCHITECTURE.md | Actual architecture and design constraints |
+| HANDOFF.md | Concise context for continuing development |
+| ROADMAP.md | Development progress and outstanding work |
+
+Avoid duplicating lengthy implementation histories
+across all three documents.
+
+The architecture document should describe current
+design decisions rather than become a chronological
+development log.
+
+## 11. Development Verification
+
+Before committing significant changes:
+
+1. Run the complete automated test suite.
+2. Review test failures.
+3. Perform relevant manual GUI verification.
+4. Inspect the resulting Git diff.
+5. Check Markdown and documentation accuracy.
+6. Run:
+
+       git diff --check
+
+7. Confirm that only intended files have changed.
+
+Architecture changes must preserve the separation
+between document data, graphical presentation,
+and application coordination.
+
+New functionality should extend existing architectural
+responsibilities rather than introduce unnecessary
+complexity.
