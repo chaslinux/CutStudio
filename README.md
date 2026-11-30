@@ -31,6 +31,13 @@ includes a modular document architecture, Qt-based graphical
 canvas, object manipulation, project persistence, and automated
 regression testing.
 
+## Screenshots
+
+The following screenshot shows the current state of CutStudio
+during development.
+
+<img width="1419" height="954" alt="CutStudio application showing the canvas and editing interface" src="https://github.com/user-attachments/assets/01163a56-d37d-4b4c-a0ac-45b82f42e1c3" />
+
 ### Implemented Functionality
 
 #### Canvas and Navigation
